@@ -16,7 +16,9 @@ tags:
 
 Pendant les vacances de Noël 2025, je voulais piloter ma HomeBox DiO avec Alexa. La HomeBox commandait déjà les prises et lumières de la maison, mais cette intégration n’était pas proposée directement dans Alexa. C’était mon premier vrai projet de skill Smart Home : comprendre le modèle de découverte et de contrôle Alexa, créer la Lambda dans AWS et relier les deux systèmes.
 
-La première architecture associait une skill Alexa Smart Home v3, une fonction AWS Lambda, une file SQS et un relais PHP hébergé sur un NAS WD My Cloud. La Lambda déposait les demandes dans SQS ; le relais les récupérait et appelait l’API HTTP locale de la HomeBox, sur le réseau privé. Alexa pouvait ainsi découvrir les appareils et leur transmettre les directives d’allumage et d’extinction sans joindre directement le réseau domestique.\n\nCette première version a été construite en vibe coding avec Claude. Le rythme était très manuel : beaucoup de copier-coller entre conversations, documentation, console AWS et éditeur, puis des recherches pour vérifier les réponses. Les propositions aidaient à avancer, mais elles étaient souvent hasardeuses et demandaient des essais et corrections.
+La première architecture associait une skill Alexa Smart Home v3, une fonction AWS Lambda, une file SQS et un relais PHP hébergé sur un NAS WD My Cloud. La Lambda déposait les demandes dans SQS ; le relais les récupérait et appelait l’API HTTP locale de la HomeBox, sur le réseau privé. Alexa pouvait ainsi découvrir les appareils et leur transmettre les directives d’allumage et d’extinction sans joindre directement le réseau domestique.
+
+Cette première version a été construite en vibe coding avec Claude. Le rythme était très manuel : beaucoup de copier-coller entre conversations, documentation, console AWS et éditeur, puis des recherches pour vérifier les réponses. Les propositions aidaient à avancer, mais elles étaient souvent hasardeuses et demandaient des essais et corrections.
 
 ~~~text
 Alexa
