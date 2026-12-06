@@ -18,8 +18,7 @@ tags:
 
 Fin janvier ou début février 2026, une coupure de courant a interrompu le service. Au redémarrage, le NAS WD My Cloud revenait en ligne, mais le relais PHP ne repartait pas tout seul. J’ai cherché une façon de lancer et superviser durablement un service personnalisé au démarrage de ce modèle de NAS. Je n’ai pas trouvé de méthode simple et maintenable qui résolve le problème dans ma configuration.
 
-Réparer le lancement automatique aurait pu suffire à court terme, mais cela laissait un service maison à maintenir. J’ai donc repris l’architecture : la HomeBox savait déjà initier une connexion vers le cloud DiO, tandis que le NAS et son relais étaient une dépendance supplémentaire. J’ai commencé à explorer l’API cloud officielle en vibe coding avec Claude, avec le même flux très manuel qu’en décembre : copier-coller, recherches, propositions à vérifier et essais successifs.
-
+Réparer le lancement automatique aurait pu suffire à court terme, mais cela laissait un service maison à maintenir. J’ai donc repris l’architecture : la HomeBox savait déjà initier une connexion vers le cloud DiO, tandis que le NAS et son relais étaient une dépendance supplémentaire. J’ai commencé à explorer l’API du cloud DiO en vibe coding avec Claude, avec le même flux très manuel qu’en décembre : copier-coller, recherches, propositions à vérifier et essais successifs.
 
 
 ## Passer du relais maison au proxy DiO
