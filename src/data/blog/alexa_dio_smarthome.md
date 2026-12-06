@@ -30,6 +30,12 @@ L’intégralité du projet décrit dans cet article — de l’analyse du firmw
 
 En durée calendaire, le projet a pris environ une semaine : les premiers essais datés remontent au 29 novembre 2026 et le test concluant de la Lambda sur le broker OCI a eu lieu le 6 décembre. C’est une estimation de la période entre les étapes, réparties en plusieurs sessions ; le temps de travail actif n’a pas été chronométré.
 
+Sans cette co-construction avec Codex, j’estime que j’aurais probablement eu besoin de plusieurs semaines de sessions pour arriver au même résultat — peut-être trois à six semaines, voire davantage en découvrant les outils en cours de route. C’est un contre-factuel personnel, pas un temps mesuré : nous n’avons ni chronométré les heures actives ni réalisé le même projet une seconde fois en solo. La semaine calendaire observée ne permet donc pas de calculer un pourcentage de temps économisé.
+
+La co-construction a surtout aidé à raccourcir les boucles entre hypothèse et vérification. Elle a permis de repérer des pièges qui auraient pu produire du code plausible mais faux : prendre une zone de données pour une fonction MIPS, confondre un ACK TCP avec une réponse QHNP, interpréter les lectures TCP comme des trames complètes, ou envoyer un corps API qui ne respecte pas le format attendu. Les captures, les réponses de la HomeBox et les journaux du broker ont servi à corriger ces erreurs au fur et à mesure.
+
+La même démarche a rendu visibles plusieurs risques de sécurité : exposer directement l’API locale non chiffrée, accepter les commandes sans authentification, traiter le Message-ID comme une vraie signature, ou donner à la Lambda un accès trop large aux secrets AWS. Le résultat sépare le port QHNP de l’API HTTP, place cette dernière derrière HTTPS avec mTLS, et limite l’accès IAM aux paramètres nécessaires. Cela réduit certains risques, sans les supprimer : la liaison QHNP reste en clair, et une vérification d’adresse IP, de MAC ou de Message-ID n’est pas une protection cryptographique. La co-construction avec un modèle ne remplace donc ni une revue de sécurité indépendante ni un audit spécialisé.
+
 ## Architecture obtenue
 
 La HomeBox ouvre une connexion TCP sortante vers le broker OCI. La Lambda appelle une API HTTPS protégée par certificat client. Le broker fait le lien entre ces deux chemins.
