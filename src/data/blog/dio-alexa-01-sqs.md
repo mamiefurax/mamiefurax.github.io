@@ -48,9 +48,11 @@ Mais la disponibilité de l’ensemble dépendait toujours du NAS et de son proc
 
 ## Ce que cette première étape m’a appris
 
-La migration vers l’API officielle supprimait le relais domestique, mais ajoutait une nouvelle dépendance : l’accès au service DiO et à son mécanisme de connexion. Il fallait maintenir des jetons, gérer leur renouvellement et suivre un protocole d’authentification conçu pour l’application officielle.
+Le relais SQS a permis de relier une skill Alexa à une API locale sans exposer la HomeBox sur Internet. J’ai découvert le modèle Smart Home d’Alexa, le cycle découverte/commande, le déploiement d’une Lambda et le passage des commandes par SQS.
 
-L’architecture SQS et NAS avait un défaut opérationnel concret ; l’API cloud paraissait l’éliminer, mais elle ne supprimait pas la dépendance au fournisseur. La suite raconte cette deuxième phase et le moment où la disponibilité du cloud a forcé à envisager un remplacement.
+Mais la disponibilité de l’ensemble dépendait toujours du NAS et de son processus PHP. Après une coupure de courant, il fallait que le relais reparte correctement. La limite n’était pas dans les prises ni dans Alexa : elle était dans la façon de lancer et maintenir le service à la maison.
+
+Fin janvier ou début février 2026, pendant les vacances d’hiver, une coupure de courant a confirmé cette faiblesse. J’ai cherché comment lancer un service personnalisé automatiquement sur mon WD My Cloud, sans trouver de solution simple et maintenable pour mon modèle. L’épisode suivant raconte comment cette panne m’a conduit à explorer le cloud DiO.
 
 ### Repères chronologiques
 
