@@ -12,13 +12,11 @@ tags:
   - reverse-engineering
 ---
 
-
 ## Le troisième et dernier volet
 
 Cet article clôt une série commencée pendant les vacances de Noël 2025 avec [le relais local SQS et NAS](https://mamiefurax.github.io/posts/dio-alexa-01-sqs), puis poursuivie pendant les vacances d’hiver, fin janvier et début février 2026, avec [l’exploration du cloud getdio.me](https://mamiefurax.github.io/posts/dio-alexa-02-getdio). Après avoir constaté l’indisponibilité des serveurs DiO en **juillet 2026**, j’ai laissé le sujet de côté quelques mois. Je l’ai repris fin novembre : les expériences de ce dernier volet se déroulent du **29 novembre au 6 décembre 2026**.
 
-Le code du broker, de la skill Alexa et des services Docker est maintenant disponible dans le dépôt public **[mamiefurax/dio-homebox-bridge](https://github.com/mamiefurax/dio-homebox-bridge)**. Le but est de donner une base reproductible aux personnes qui se retrouvent sans service cloud pour leur HomeBox, afin qu’elles puissent tenter de garder leur matériel en service au lieu de tout remplacer. Le dépôt contient aussi des guides pour tester localement, configurer OCI et contribuer.
-
+Le code du broker, de la skill Alexa et des services Docker est maintenant disponible dans le dépôt public **[mamiefurax/dio-homebox-bridge](https://github.com/mamiefurax/dio-homebox-bridge)**. Le but est de donner une base reproductible aux personnes qui se retrouvent sans service cloud pour leur HomeBox, afin qu’elles puissent tenter de garder leur matériel en service au lieu de tout remplacer, notamment lorsque le cloud disparaît dans un contexte de fragilité du fournisseur. Le récit distingue les observations sur le service des informations officielles sur la liquidation, sans prétendre établir un lien de causalité. Le dépôt contient aussi des guides pour tester localement, configurer OCI et contribuer.
 
 ## Pourquoi remplacer le cloud ?
 
@@ -258,7 +256,6 @@ Une chaîne statique indique qu’un format ou un mot existe, pas automatiquemen
 - [Avis Leroy Merlin sur un pack de volets roulants DiO](https://www.leroymerlin.fr/produits/pack-volets-roulants-connecte-dio-70573755.html) : avis du 18 juin 2026 signalant l’inaccessibilité de `connect.getdio.me` ; témoignage individuel.
 - [Avis Leroy Merlin sur la HomeBox DiO](https://www.leroymerlin.fr/produits/box-connectee-homebox-dio-75892103.html) : avis de 2019 décrivant des indisponibilités du cloud ; contexte historique, distinct de l’arrêt observé en 2026.
 
-
 ## Une solution ouverte, hébergée sur OCI ou ailleurs
 
 Le déploiement testé fonctionne actuellement sur ma VM Oracle Cloud Infrastructure de forme VM.Standard.A1.Flex, avec 1 OCPU et 6 Go de mémoire, dans les ressources que mon compte peut utiliser au titre de l’offre Always Free. La pile évite les services managés payants : Docker Compose lance le broker Node.js, CoreDNS et Caddy. Au moment du test, la Lambda appelle le broker par HTTPS avec un certificat client mTLS et la HomeBox maintient sa connexion QHNP sortante.
@@ -268,7 +265,6 @@ Cela décrit **ma configuration qui fonctionne**, pas une promesse de gratuité 
 Le dépôt reste portable : les mêmes sources Docker peuvent être adaptées à une VM ARM64 ou x86, à un serveur dédié ou à une machine bare metal toujours allumée. Il faut alors fournir une adresse accessible à la HomeBox, les règles réseau et DNS nécessaires, et un certificat TLS pour l’API utilisée par la Lambda. Dans tous les cas, le principe reste le même : la box ouvre la connexion QHNP ; l’API de commande n’est exposée qu’au travers du frontal HTTPS avec mTLS. Le port HTTP interne ne doit pas être publié sur Internet.
 
 Le dépôt est indépendant de DiO, Chacon, VEOM, Amazon et Oracle. Les firmwares, exports Ghidra, captures, identifiants réels et clés privées n’y sont pas publiés. Les contributions utiles sont notamment des tests sur d’autres versions de HomeBox, la revue du parseur QHNP, la documentation des réponses observées et l’amélioration des instructions de déploiement.
-
 
 ## Bilan
 
