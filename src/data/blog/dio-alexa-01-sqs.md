@@ -1,6 +1,6 @@
 ---
 title: "Alexa et HomeBox DiO — épisode 1/3 : du relais SQS au cloud"
-description: "En 2025, une première skill Alexa pilote les prises DiO grâce à Lambda, SQS et un relais PHP sur NAS. Le récit du problème de redémarrage qui a lancé la migration."
+description: "Pendant les vacances de Noël 2025, une première skill Alexa relie Lambda, SQS, un relais PHP sur NAS et la HomeBox DiO."
 pubDatetime: 2026-12-06T00:00:00.000Z
 tags:
   - alexa
@@ -10,13 +10,13 @@ tags:
   - smarthome
 ---
 
-> **Épisode 1 sur 3.** Cette série raconte, dans l’ordre, comment j’ai tenté de conserver le pilotage vocal de ma HomeBox DiO : d’abord un relais local, ensuite l’API cloud officielle, enfin un broker QHNP indépendant. Les notes de nos conversations situent les deux premières étapes en 2025, sans garder le jour exact de chaque échange ; je donne donc les dates à l’échelle de l’année plutôt que d’en inventer.
+> **Épisode 1 sur 3.** L’histoire commence pendant les vacances de Noël 2025, continue pendant les vacances d’hiver 2026, puis reprend fin novembre 2026. Les notes donnent les périodes de vacances, mais pas les jours exacts des sessions.
 
 ## Le point de départ : Alexa vers une box qui reste chez moi
 
-La HomeBox DiO gérait déjà les prises et lumières de la maison. Les commandes locales continuaient à fonctionner, mais je voulais aussi les contrôler à la voix avec Alexa, depuis l’extérieur.
+Pendant les vacances de Noël 2025, je voulais piloter ma HomeBox DiO avec Alexa. La HomeBox commandait déjà les prises et lumières de la maison, mais cette intégration n’était pas proposée directement dans Alexa. C’était mon premier vrai projet de skill Smart Home : comprendre le modèle de découverte et de contrôle Alexa, créer la Lambda dans AWS et relier les deux systèmes.
 
-La première architecture associait une skill Alexa Smart Home v3, une fonction AWS Lambda, des files SQS et un petit relais PHP hébergé sur un NAS WD. La Lambda déposait les demandes dans une file ; le relais les récupérait et appelait l’API HTTP locale de la HomeBox, sur le réseau privé.
+La première architecture associait une skill Alexa Smart Home v3, une fonction AWS Lambda, une file SQS et un relais PHP hébergé sur un NAS WD My Cloud. La Lambda déposait les demandes dans SQS ; le relais les récupérait et appelait l’API HTTP locale de la HomeBox, sur le réseau privé. Alexa pouvait ainsi découvrir les appareils et leur transmettre les directives d’allumage et d’extinction sans joindre directement le réseau domestique.\n\nCette première version a été construite en vibe coding avec Claude. Le rythme était très manuel : beaucoup de copier-coller entre conversations, documentation, console AWS et éditeur, puis des recherches pour vérifier les réponses. Les propositions aidaient à avancer, mais elles étaient souvent hasardeuses et demandaient des essais et corrections.
 
 ~~~text
 Alexa
@@ -38,36 +38,11 @@ On aurait pu corriger le démarrage du relais avec une tâche planifiée sur le 
 
 À ce stade, le schéma avait une limite claire : Alexa ne pouvait pas atteindre une adresse privée du réseau domestique. Il fallait soit conserver un relais local, soit exposer un point d’accès à la maison, soit faire utiliser à la box un service distant qu’elle savait déjà joindre.
 
-## Première tentative : parler directement au cloud DiO
+## Une première solution qui dépend encore du NAS
 
-En 2025, j’ai découvert l’API de proxy associée à connect.getdio.me. L’idée était de supprimer SQS et le relais PHP : la Lambda se connecterait au service DiO, obtiendrait un jeton, puis transmettrait les commandes par le proxy cloud.
+Le relais SQS a permis de relier une skill Alexa à une API locale sans exposer la HomeBox sur Internet. J’avais appris les bases d’une skill Smart Home, le cycle découverte/commande d’Alexa, le déploiement d’une Lambda et le passage des commandes par une file SQS.
 
-~~~text
-Alexa ──► Lambda AWS ── HTTPS ──► connect.getdio.me/api/proxy
-                                      │
-                                      ▼
-                                  HomeBox DiO
-~~~
-
-Le premier code Lambda a repris les informations de requête que j’avais observées dans un appel HTTP de l’application DiO : jeton Bearer, X-Token et cookie de session. J’ai également repris la logique d’identification des appareils et des commandes d’allumage et d’extinction.
-
-Les premiers échecs ont surtout appris à distinguer les couches d’authentification :
-
-- une erreur de chargement dans le fichier JavaScript venait du mélange entre CommonJS et modules ES ; le fichier Lambda en .mjs devait exporter son handler avec la syntaxe ES ;
-- un 401 portant sur le jeton Alexa ne venait pas du cloud DiO : il s’agissait du jeton statique utilisé pour sécuriser la skill ;
-- le Bearer observé dans le navigateur expirait et ne pouvait pas servir de secret permanent dans la Lambda.
-
-Il fallait donc comprendre le flux de connexion, pas seulement copier un en-tête HTTP.
-
-## Automatiser la connexion, étape par étape
-
-Le flux a été reconstruit à partir des réponses du site : récupérer la page de connexion, extraire le jeton CSRF, poster les identifiants, puis lire les informations de session nécessaires aux requêtes suivantes.
-
-Une première expression régulière cherchait le champ CSRF avec un ordre d’attributs supposé. Le HTML réel plaçait les attributs différemment, donc le jeton n’était pas trouvé. La correction a été de repérer d’abord la balise input, puis d’en extraire la valeur quel que soit l’ordre des attributs.
-
-Une autre hypothèse s’est révélée fausse : webappinit ne renvoyait pas directement le Bearer. L’inspection du HTML de la page d’accueil a fait apparaître des valeurs nommées box_token, refresh_token et user_id, ainsi qu’un point de terminaison de renouvellement. Ce sont les réponses réelles du site qui ont permis de corriger le modèle mental, pas le nom d’une fonction pris isolément.
-
-J’ai aussi exploré une idée plus ambitieuse : utiliser la page de connexion DiO comme fournisseur OAuth pour Alexa. Un prototype d’autorisation, de callback et d’échange de jeton a été rédigé, mais il n’a pas été validé de bout en bout. Il ne faut donc pas le confondre avec la solution qui a réellement fonctionné.
+Mais la disponibilité de l’ensemble dépendait toujours du NAS et de son processus PHP. Après une coupure de courant, il fallait que le relais reparte correctement. La limite n’était pas encore dans les prises ni dans Alexa : elle était dans la façon de lancer et maintenir le service à la maison.
 
 ## Ce que cette première étape m’a appris
 
@@ -77,9 +52,8 @@ L’architecture SQS et NAS avait un défaut opérationnel concret ; l’API clo
 
 ### Repères chronologiques
 
-- **2025** — La première version relie Alexa, Lambda, SQS, un relais PHP sur NAS et l’API locale de la HomeBox.
-- **2025** — Après les problèmes de redémarrage du relais, la Lambda est adaptée pour parler au proxy cloud DiO.
-- **Jour exact non conservé** — Le prototype OAuth fondé sur la connexion DiO reste non testé.
+- **Vacances de Noël 2025** — Première skill Alexa Smart Home, Lambda AWS, SQS et relais PHP sur NAS WD My Cloud.
+- **Fin janvier–début février 2026** — Une coupure de courant révèle que le relais ne redémarre pas seul ; l’exploration d’une architecture différente commence dans l’épisode 2.
 
-[Lire l’épisode 2 : la migration vers getdio.me et la dépendance au cloud](https://mamiefurax.github.io/posts/dio-alexa-02-getdio).
+[Lire l’épisode 2 : la panne du relais et l’exploration du cloud DiO](https://mamiefurax.github.io/posts/dio-alexa-02-getdio).
 
