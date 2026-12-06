@@ -26,7 +26,9 @@ Il faut donc distinguer les niveaux de preuve : la liquidation de VEOM et l’ab
 
 Il a fallu résoudre trois problèmes distincts : comprendre le protocole propriétaire utilisé par la box, reproduire sa session persistante, puis fournir à Alexa une API distante suffisamment protégée. La réponse n’est pas venue d’un seul outil. Ghidra a donné des indices statiques, Wireshark a montré le trafic réel, et un simulateur a permis de vérifier chaque hypothèse sur l’appareil.
 
-Toute cette démarche a été réalisée en vibe coding dans Codex avec le modèle GPT‑6 Luna, réglé sur High. Le travail s’est construit par itérations : formuler une hypothèse, examiner le firmware ou une capture, proposer une modification, puis la confronter aux réponses réelles de la HomeBox et aux tests du broker. L’assistant a accéléré l’analyse et l’écriture du code ; les trames observées, les essais de commandes et les journaux du déploiement ont servi de vérifications concrètes.
+L’intégralité du projet décrit dans cet article — de l’analyse du firmware et du protocole QHNP jusqu’au broker OCI, à la sécurisation mTLS et au raccordement de la Lambda Alexa — a été menée en vibe coding dans Codex avec le modèle GPT‑6 Luna, réglé sur High. Le travail s’est construit par itérations : formuler une hypothèse, examiner le firmware ou une capture, proposer une modification, puis la confronter aux réponses réelles de la HomeBox et aux tests du broker. Les manipulations sur l’équipement, les captures et les validations du déploiement ont fourni les vérifications concrètes.
+
+En durée calendaire, le projet a pris environ une semaine : les premiers essais datés remontent au 29 novembre 2026 et le test concluant de la Lambda sur le broker OCI a eu lieu le 6 décembre. C’est une estimation de la période entre les étapes, réparties en plusieurs sessions ; le temps de travail actif n’a pas été chronométré.
 
 ## Architecture obtenue
 
