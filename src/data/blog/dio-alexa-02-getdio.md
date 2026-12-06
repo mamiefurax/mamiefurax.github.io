@@ -48,8 +48,6 @@ J’ai également préparé un prototype OAuth qui utilisait la connexion DiO co
 
 ## Le cloud comme dépendance de continuité
 
-
-
 En juillet 2026, j’ai constaté que les serveurs DiO ne répondaient plus dans mes essais. La HomeBox et ses appareils étaient toujours installés, mais la route distante utilisée pour les contrôler n’était plus disponible. La Lambda ne pouvait alors plus transmettre les commandes. J’ai mis le sujet de côté pendant quelques mois, avant de m’y replonger fin novembre.
 
 Des avis publiés sur Leroy Merlin témoignent d’expériences similaires, à des dates différentes. Un avis du 30 juin 2019 évoquait déjà des pannes du serveur et l’impossibilité de piloter les appareils depuis Internet ; un avis du 18 juin 2026 affirme que connect.getdio.me n’était plus accessible. Ce sont des témoignages individuels de clients, pas des communications officielles de l’entreprise. Ils ne suffisent ni à dater précisément l’arrêt du service ni à établir sa cause.
@@ -83,11 +81,11 @@ C’était le tournant. Plutôt que d’essayer de faire entrer la Lambda dans l
 - **Vacances de Noël 2025** — Première version de la skill Alexa avec Lambda, SQS et relais PHP sur le NAS.
 - **Fin janvier–début février 2026** — Après une coupure de courant et le non-redémarrage du relais, recherche d’une solution sans le service PHP sur WD My Cloud et exploration du cloud DiO avec Claude.
 - **20 avril 2026** — Jugement de conversion en liquidation de VEOM Group ; le communiqué est publié le 22 avril.
-- **Juillet 2026** — Je constate que les serveurs DiO ne sont plus accessibles lors de mes essais.
 - **18 juin 2026** — Un avis Leroy Merlin rapporte déjà l’inaccessibilité de connect.getdio.me à cette date.
+- **Juillet 2026** — Je constate que les serveurs DiO ne sont plus accessibles lors de mes essais.
 - **Fin novembre–début décembre 2026** — Reprise du projet avec Codex : analyse du firmware et du trafic, puis broker OCI.
 
-Les conversations de 2025/2026 dont je me sers ici ne conservent pas le jour précis des séances de vacances ; les périodes ci-dessus sont celles de mes notes.
+Les conversations dont je me sers ici ne conservent pas le jour précis des séances de vacances ; les périodes indiquées sont celles de mes notes.
 
 [Lire l’épisode 3, le dernier : reverse engineering de QHNP et broker OCI](https://mamiefurax.github.io/posts/alexa-dio-smarthome).
 
