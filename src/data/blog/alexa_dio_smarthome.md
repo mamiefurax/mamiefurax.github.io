@@ -1,6 +1,6 @@
 ---
-title: "Redonner une voix à ma box DIO : QHNP, OCI et Alexa"
-description: "Retour détaillé sur la reconstruction du chemin cloud d’une HomeBox DIO : observation de QHNP, broker Docker sur OCI, DNS, mTLS et reconnexion d’une skill Alexa."
+title: "Redonner une voix à ma box DIO : reverse engineering de QHNP, OCI et Alexa"
+description: "Comment j’ai retrouvé le protocole QHNP dans un firmware MIPS, corrélé Ghidra et Wireshark, puis construit un broker mTLS sur OCI pour piloter une HomeBox DIO avec Alexa."
 pubDatetime: 2026-12-06T00:00:00.000Z
 tags:
   - alexa
@@ -9,17 +9,18 @@ tags:
   - dio
   - smarthome
   - oci
+  - reverse-engineering
 ---
 
 ## Pourquoi remplacer le cloud ?
 
-Je voulais continuer à piloter mes prises DIO avec Alexa sans ouvrir directement l’API HTTP locale de la HomeBox sur Internet et sans ajouter un connecteur à la maison. La box sait déjà maintenir une connexion sortante vers son service cloud : l’idée a donc été de remplacer ce point de terminaison et de faire transiter les commandes par cette connexion.
+Je voulais continuer à piloter mes prises DIO avec Alexa sans ouvrir directement l’API HTTP locale de la HomeBox sur Internet et sans ajouter de connecteur à la maison. La box sait déjà maintenir une connexion sortante vers son service cloud : l’idée a donc été de remplacer ce point de terminaison et de faire transiter les commandes par cette connexion.
 
-Le projet a commencé par une question simple : qu’envoie réellement la box au serveur cloud, et quelle réponse attend-elle ? Les captures réseau et l’export Ghidra ont fourni des indices, mais c’est le simulateur local qui a permis de valider le protocole en pratique.
+Il a fallu résoudre trois problèmes distincts : comprendre le protocole propriétaire utilisé par la box, reproduire sa session persistante, puis fournir à Alexa une API distante suffisamment protégée. La réponse n’est pas venue d’un seul outil. Ghidra a donné des indices statiques, Wireshark a montré le trafic réel, et un simulateur a permis de vérifier chaque hypothèse sur l’appareil.
 
 ## Architecture obtenue
 
-La HomeBox ouvre une connexion TCP sortante vers le broker OCI. La Lambda, elle, appelle une API HTTPS protégée par certificat client. Le broker relie ces deux chemins.
+La HomeBox ouvre une connexion TCP sortante vers le broker OCI. La Lambda appelle une API HTTPS protégée par certificat client. Le broker fait le lien entre ces deux chemins.
 
 ~~~text
                   HTTPS + mTLS
@@ -32,7 +33,7 @@ Alexa ───────► AWS Lambda ────────────�
                                                ▼
                                   API HTTP privée du broker
                                                │
-                             session TCP QHNP persistante
+                              session TCP QHNP persistante
                                                │
                                                ▼
                                           HomeBox DIO
@@ -46,104 +47,183 @@ Autres requêtes DNS de CoreDNS ──────────────► r�
 
 Il n’y a pas de connexion entrante depuis Internet vers la box. La HomeBox initie la session QHNP et la conserve ouverte ; une commande Alexa emprunte cette session dans le sens inverse.
 
-## 1. Observer avant de deviner
+## 1. Partir du firmware complet, pas d’une fonction isolée
 
-Les échanges utiles passent sur TCP/2408 et utilisent des lignes de protocole commençant par QHNP/1.0. Les captures montrent des messages CONNECT, KEEP-ALIVE, API-REQUEST et API-RESPONSE. La box envoie aussi des requêtes QUERY, dont Weather, que le broker peut ignorer pour le pilotage des prises.
+Le firmware analysé était la version 2.4.3. La première difficulté était de distinguer les zones de code, les chaînes et les données. Un extrait ciblé peut aider à explorer une adresse, mais il peut manquer ses appelants, ses tables ou le contexte mémoire qui donne du sens aux références. J’ai donc repris l’export HTML Ghidra du firmware complet après les premiers essais sur un slice backend.
 
-Les keep-alive applicatifs observés reviennent environ toutes les 25 secondes. Ce ne sont pas simplement les paquets TCP Keep-Alive de la pile réseau : ce sont des messages QHNP auxquels le serveur doit répondre pour garder la session active.
+Le désassemblage était de type MIPS : on y rencontre notamment les registres a0 à a3, v0, les instructions jal, lui, addiu et beq. La méthode a été de partir des chaînes qui décrivent les opérations et les trames, puis de remonter leurs références vers le code :
 
-Les en-têtes sont séparés par CRLF et les corps sont délimités par Content-Length. Un détail a beaucoup compté : TCP est un flux d’octets, pas une suite de messages. Un appel de lecture peut contenir un message complet, une partie de message ou plusieurs messages regroupés. Le serveur doit donc reconstituer les trames à partir des en-têtes et de la longueur annoncée, au lieu de supposer qu’une lecture correspond à une requête.
+1. rechercher les chaînes dans la fenêtre Strings de Ghidra ;
+2. demander les références vers une chaîne avec Show References To ;
+3. ouvrir les fonctions appelantes dans le listing et le décompilateur ;
+4. suivre les jal vers les sous-fonctions, leurs appelants et leurs callees ;
+5. examiner les valeurs passées dans a0–a3, les résultats récupérés dans v0 et les accès aux buffers ;
+6. comparer ce chemin statique aux octets réellement observés sur TCP.
 
-Le simulateur PowerShell a d’abord répondu avec QHNP/1.0 OK à CONNECT et KEEP-ALIVE. Cela a supprimé les déconnexions répétées et confirmé que la box acceptait cette réponse minimale pour ces échanges.
+Dans un appel MIPS, jal transfère l’exécution à une sous-fonction. Les instructions autour de l’appel et les valeurs préparées dans les registres servent à reconstruire les arguments. Ce n’est pas toujours suffisant pour donner immédiatement un nom métier à une fonction, mais cela permet de savoir si elle construit une chaîne, lit un buffer, compare une valeur ou distribue un traitement.
 
-## 2. Trouver la requête d’inventaire
+### Les chaînes qui ont donné la piste
 
-Les premiers essais de getalldev seul, avec des terminaisons de ligne ajoutées au hasard, ne renvoyaient pas la liste des appareils. Une autre tentative a même produit une réponse NEW_TOKEN. Il fallait reproduire le corps attendu par l’API de la HomeBox et les en-têtes qui l’accompagnent.
+L’export complet contient une table de chaînes particulièrement utile. Par exemple, autour de l’adresse 0x000D06E0, Ghidra expose les noms d’en-têtes X-Token, Content-Length et Message-ID. Une autre zone contient un format commençant par QHNP/1.0 et des libellés de journalisation TCPC, dont send packet, received N bytes, connected et disconnect.
 
-La requête qui a fini par renvoyer les appareils était :
+On trouve aussi les noms de messages QHNP :
+
+| Adresse dans l’export | Chaîne observée |
+| --- | --- |
+| 0x000D0868 | CONNECT |
+| 0x000D0870 | KEEP-ALIVE |
+| 0x000D087C | API-REQUEST |
+| 0x000D0888 | API-RESPONSE |
+| 0x000D0898 | QUERY |
+| 0x000D08A0 | ANSWER |
+| 0x000D08A8 | OK |
+| 0x000D08AC | ERROR |
+
+Plus loin dans la table des commandes apparaissent sendcmd et getalldev. Cela a aidé à séparer deux couches qui se ressemblent dans les logs mais n’ont pas le même rôle : QHNP transporte le message entre la box et le cloud ; le corps de API-REQUEST demande ensuite une opération à l’API de la HomeBox.
+
+La présence d’une chaîne seule ne prouve pas quelle fonction l’utilise ni quand elle est envoyée. La valeur de cette table vient de sa combinaison avec les xrefs et les captures réseau. Dans l’export, la séquence de réception TCP est aussi documentée par des messages TCPC et des erreurs bad header key/value, ce qui concorde avec un framing textuel analysant des en-têtes.
+
+### Ne pas forcer une fonction là où Ghidra hésite
+
+Une adresse, FUN_0d00d558, a d’abord semblé être une fonction intéressante parce qu’elle avait des références entrantes. Pourtant, les octets à cet emplacement ne formaient pas un désassemblage MIPS cohérent dans l’export utilisé. La traiter immédiatement comme « le parseur QHNP » aurait été une conclusion trop rapide : il pouvait s’agir de données, d’un recouvrement code/données ou d’un problème de mapping.
+
+La bonne piste a été de revenir aux chaînes réellement présentes dans le firmware, puis de comparer leur rôle supposé aux trames. La leçon : un nom FUN_ généré automatiquement et quelques jal vers une adresse ne suffisent pas à établir le rôle d’une routine. Les frontières de fonctions, les références et le mapping mémoire doivent rester vérifiables.
+
+## 2. Lire le flux TCP dans Wireshark
+
+La capture portait sur le port TCP/2408. Dans Wireshark, le filtre d’affichage de départ était :
+
+~~~text
+tcp.port == 2408
+~~~
+
+Pour se concentrer sur les paquets contenant un corps TCP :
+
+~~~text
+tcp.port == 2408 && tcp.len > 0
+~~~
+
+Après avoir sélectionné un paquet du flux, Follow → TCP Stream permet d’afficher les deux sens dans une seule fenêtre. J’ai utilisé le texte brut pour reconnaître les lignes QHNP, puis la vue hexadécimale pour contrôler les octets et les fins de ligne CRLF. Le filtre tcp.stream eq N permet ensuite de ne garder que la connexion choisie. Pour repérer les fermetures et retransmissions, les filtres tcp.analysis.retransmission, tcp.flags.fin == 1 et tcp.flags.reset == 1 sont utiles.
+
+La lecture des colonnes et des numéros de séquence a évité une confusion importante : un ACK TCP confirme que des octets sont arrivés à la pile TCP, mais ce n’est pas une réponse QHNP. Au début, le serveur simulacre recevait CONNECT et renvoyait parfois seulement un ACK TCP. La box attendait toujours une réponse applicative ; après deux tentatives de keep-alive sans le bon retour, elle finissait par fermer la connexion.
+
+Il fallait également distinguer deux choses que Wireshark peut présenter comme des keep-alive :
+
+- le keep-alive TCP, une sonde réseau de bas niveau, parfois affichée comme un paquet ACK avec un octet de séquence antérieur ;
+- le message QHNP KEEP-ALIVE, qui possède une charge utile texte et appelle une réponse du protocole.
+
+Les timestamps ont montré que les keep-alive applicatifs revenaient environ toutes les 25 secondes. Ce rythme a servi de repère pour vérifier que la session restait vivante après les essais de réponse.
+
+Wireshark ne connaît pas forcément la sémantique du protocole propriétaire. Il montre les paquets TCP, les octets, les directions, les séquences, les ACK et les temps ; Follow TCP Stream aide à reconstituer le dialogue. C’est ensuite à l’analyseur de reconstruire les trames applicatives.
+
+## 3. Reconstruire le framing QHNP
+
+Le protocole utilise des lignes d’en-tête séparées par CRLF et une ligne vide avant le corps. Content-Length indique la taille du corps. Le TCP étant un flux, cette longueur s’applique au message logique, pas à un paquet Ethernet précis.
+
+Le schéma d’une requête observée ressemble à ceci :
 
 ~~~text
 QHNP/1.0 API-REQUEST
+
 Message-ID: <identifiant-de-session>
-X-Token: <identifiant-de-session>
-Content-Length: <longueur-du-corps>
+
+X-Token: <valeur-de-session>
+
+Content-Length: <nombre-d-octets>
+
+
 
 do=getalldev&level=front
 ~~~
 
-Réutiliser le Message-ID de la session comme X-Token a été validé par la réponse réelle de la box. C’est une observation expérimentale du comportement du firmware, pas la preuve que cette valeur constitue une signature cryptographique.
+Dans le simulateur, les premiers essais avec le seul texte getalldev, avec CRLF ajouté au corps, ou avec un jeton incorrect n’ont pas rendu l’inventaire. Une tentative a reçu NEW_TOKEN. La forme qui a fonctionné était le corps d’API classique do=getalldev&level=front, sans CRLF final, avec X-Token reprenant le Message-ID de la session.
 
-La réponse API-RESPONSE contenait un JSON dont le champ devices était une chaîne structurée commençant par RAW$. Elle décrit d’abord les colonnes, puis les appareils sous forme de lignes séparées par des délimiteurs. La Lambda doit décoder cette structure pour fournir à Alexa un endpoint par appareil.
+Cette valeur a été acceptée lors de nos essais. Nous l’avons traitée comme une valeur de session à recopier, mais rien ne démontre qu’elle soit une signature cryptographique ou un mécanisme anti-rejeu.
 
-Pour allumer ou éteindre un appareil, le corps transmis sur QHNP suit la même forme de requête :
+### Pourquoi les premiers logs semblaient tronqués
+
+Le premier lecteur PowerShell affichait parfois un corps incomplet, par exemple un préfixe de la requête suivante. Ce n’était pas nécessairement une trame coupée sur le réseau : le code lisait le flux TCP en blocs, tandis que les frontières des lectures ne coïncident pas avec les frontières des messages. Le correctif a consisté à accumuler les octets, attendre l’en-tête complet, lire Content-Length, puis ne retirer du buffer que la trame complète.
+
+Le broker Node.js applique ce principe : un buffer par session, un parseur d’en-têtes CRLF, une limite de taille pour les en-têtes et les corps, et une boucle qui traite toutes les trames complètes présentes dans le buffer. Un message incomplet reste en attente jusqu’à l’arrivée du segment TCP suivant.
+
+~~~js
+// Pseudocode du framing : attendre l’en-tête et le corps complet.
+const endOfHeaders = buffer.indexOf("\r\n\r\n");
+if (endOfHeaders < 0) return; // en-tête pas encore complet
+
+const length = readContentLength(buffer.slice(0, endOfHeaders));
+const frameEnd = endOfHeaders + 4 + length;
+if (buffer.length < frameEnd) return; // corps pas encore complet
+
+const frame = buffer.slice(0, frameEnd);
+buffer = buffer.slice(frameEnd);
+~~~
+
+## 4. Confirmer l’inventaire et la commande sur la box
+
+Une fois CONNECT acquitté par une réponse QHNP/1.0 OK, la box pouvait conserver sa session. Le serveur a ensuite envoyé la requête d’inventaire. La réponse API-RESPONSE contenait un JSON avec devices sous forme de chaîne RAW$ : une définition de colonnes suivie de lignes d’appareils. La Lambda devait parser cette structure pour présenter un endpoint Alexa par prise.
+
+Pour allumer ou éteindre un appareil, le corps envoyé sur QHNP suit cette forme :
 
 ~~~text
 do=sendcmd&devid=<identifiant-appareil>&cmd=1&level=front
 ~~~
 
-Dans les essais avec la box, cmd=1 a allumé la prise et cmd=2 l’a éteinte. La réponse de la HomeBox a confirmé la réussite avec error égal à zéro et le message SUCCESS.
+Les essais ont montré cmd=1 pour allumer et cmd=2 pour éteindre. Le retour de la HomeBox a confirmé le succès par error égal à zéro et message SUCCESS. La météo reçue dans une requête QUERY n’était pas nécessaire au contrôle des prises ; le broker l’ignore.
 
-## 3. Construire le broker
+## 5. Construire le broker et résoudre les problèmes Docker
 
 Le broker a été réécrit en Node.js et empaqueté avec Docker Compose. Il héberge trois services :
 
-- un broker QHNP qui accepte la session de la HomeBox, vérifie l’adresse source autorisée et la MAC attendue, puis conserve la session active ;
-- CoreDNS, qui fait pointer les noms getdio.me et connect.getdio.me vers l’instance OCI pour la HomeBox ;
+- un broker QHNP qui accepte la session de la box, vérifie l’adresse source autorisée et la MAC attendue, puis conserve une seule session active ;
+- CoreDNS, qui fait pointer getdio.me et connect.getdio.me vers OCI pour la HomeBox ;
 - Caddy, qui termine HTTPS et exige un certificat client mTLS avant de transmettre les requêtes à l’API du broker.
 
-L’API privée expose trois routes : GET /health pour vérifier l’état de la session, GET /devices pour relire l’inventaire reçu, et POST /device/power pour demander un changement d’état. Le port HTTP interne du broker n’est pas publié sur Internet ; la Lambda y accède à travers Caddy.
+L’API expose GET /health, GET /devices et POST /device/power. La Lambda ne peut pas accéder au port HTTP interne directement depuis Internet ; seul le frontal Caddy en HTTPS est publié.
 
-Le corps de la commande peut être envoyé en JSON ou en formulaire. Pendant les essais PowerShell, le formulaire URL-encodé a fourni une réponse HTTP 200 et le résultat SUCCESS de la HomeBox. Cette validation a confirmé tout le chemin, de l’API HTTPS jusqu’à la prise.
+Deux problèmes Docker ont retardé le premier démarrage. Le réseau marqué internal empêchait les ports publiés d’être joignables depuis l’hôte ; le réseau applicatif a dû être rendu routable. CoreDNS, exécuté sans privilèges, écoutait sur un port interne non privilégié, publié sur le port 53 de l’hôte. Caddy avait besoin de volumes persistants pour ses répertoires data et config, car son système de fichiers racine était en lecture seule.
 
-## 4. Déployer sur OCI et régler les conteneurs
+Les essais sous Windows, Kiri et WSL2 ont montré que le DNS fonctionnait depuis certains conteneurs alors que Windows ou le réseau Ethernet ne recevait pas de réponse. En isolant le chemin Windows–WSL, Docker, les ports publiés et le pare-feu, on a évité de conclure trop vite que le broker était en faute. Le déploiement OCI a ensuite permis de valider le chemin public indépendamment du réseau local.
 
-Le broker a été installé sur une VM ARM64 Oracle Linux avec Docker Engine et Compose. La configuration limite les ressources des conteneurs, utilise des systèmes de fichiers en lecture seule quand c’est possible, abandonne les capacités Linux inutiles et ne publie que les ports nécessaires.
+## 6. Protéger la liaison HTTP de la Lambda
 
-Les ports ont des rôles distincts :
-
-| Port | Usage |
-| --- | --- |
-| TCP/2408 | session QHNP de la HomeBox |
-| UDP et TCP/53 | résolution DNS par CoreDNS |
-| TCP/443 | API HTTPS mTLS pour la Lambda |
-| TCP/22 | administration SSH, à limiter à l’adresse d’administration |
-
-Deux problèmes Docker ont retardé le premier démarrage. Le réseau marqué internal empêchait les ports publiés d’être joignables depuis l’hôte ; le réseau applicatif a dû être rendu routable. CoreDNS, lancé sans privilèges, écoutait sur un port interne non privilégié, puis Docker publiait le port 53 de l’hôte. Caddy avait également besoin de volumes persistants pour ses répertoires de données et de configuration, car son système de fichiers racine était en lecture seule.
-
-Les essais locaux sous Windows, Kiri et WSL2 ont montré que le DNS fonctionnait depuis certains conteneurs alors que Windows ou le réseau Ethernet ne recevait pas de réponse. Les vérifications séparées du chemin Windows–WSL, de Docker et du pare-feu ont évité d’attribuer trop tôt le problème au broker. Le déploiement OCI a ensuite permis de valider le chemin public indépendamment du réseau local.
-
-## 5. Protéger l’API entre Lambda et OCI
-
-Le transport QHNP de la HomeBox est en clair ; il ne fournit pas de chiffrement TLS. Pour ne pas exposer l’API de commande de la même façon, elle est accessible en HTTPS sur le port 443 avec authentification mutuelle TLS :
+La session QHNP de la HomeBox reste en TCP clair ; elle ne fournit pas de chiffrement TLS. Pour protéger l’API de commandes, elle est accessible en HTTPS sur le port 443 avec authentification mutuelle TLS :
 
 - la Lambda vérifie le certificat serveur signé par une autorité privée ;
 - Caddy exige un certificat client signé par l’autorité client ;
-- la clé privée du certificat client est stockée dans AWS Systems Manager Parameter Store en SecureString ;
-- le rôle IAM de la Lambda ne reçoit que les droits nécessaires pour lire les paramètres mTLS ;
+- le certificat client, sa clé privée et l’autorité serveur sont chargés depuis AWS Systems Manager Parameter Store en SecureString ;
+- le rôle IAM de la Lambda est limité aux paramètres mTLS nécessaires ;
 - le port HTTP interne du broker n’est pas exposé publiquement.
 
-Le premier test vers l’adresse IP brute a échoué pendant la négociation TLS. Une adresse IP littérale ne fournit pas de nom SNI comme un nom DNS. L’API a donc été appelée avec un nom DNS de type <adresse-oci>.sslip.io, et le certificat serveur a été réémis avec ce nom dans son SAN DNS. Le test curl avec le certificat client a alors renvoyé connected: true.
+Le premier test curl vers l’adresse IP brute échouait pendant la négociation TLS. Avec une URL qui ne contient qu’une IP, le client n’envoie pas de nom DNS SNI. Nous avons choisi un nom de test de type <adresse-oci>.sslip.io, puis réémis le certificat serveur avec ce nom dans le SAN DNS. Le test mTLS a alors renvoyé connected: true.
 
-Le nom sslip.io est pratique pour un essai sans domaine acheté, mais il dépend d’un service DNS tiers. Pour une installation durable, un domaine contrôlé par l’administrateur est préférable.
+Le nom sslip.io est pratique pour un essai sans domaine acheté, mais dépend d’un service DNS tiers. Pour une installation durable, un domaine contrôlé par l’administrateur est préférable.
 
-## 6. Rebrancher Alexa
+## 7. Raccorder la skill Alexa
 
-L’ancienne Lambda parlait directement à l’API cloud DIO : elle gérait la connexion au compte, les jetons et les requêtes cloud. Elle a été adaptée pour appeler le broker OCI à la place.
+L’ancienne Lambda parlait directement à l’API cloud DIO et gérait son flux de session. Elle a été adaptée pour appeler le broker OCI en HTTPS mTLS.
 
-À la découverte Alexa, la Lambda appelle GET /devices, décode la chaîne RAW$ et transforme chaque appareil en endpoint Alexa doté de PowerController. Pour une commande TurnOn ou TurnOff, elle appelle POST /device/power avec l’identifiant stable de l’appareil et l’état demandé. Le broker pousse ensuite sendcmd sur la session QHNP déjà ouverte, attend la réponse de la box et la renvoie à la Lambda.
+À la découverte Alexa, la Lambda appelle GET /devices, décode la chaîne RAW$ et transforme chaque appareil en endpoint Alexa doté de PowerController. Pour une directive TurnOn ou TurnOff, elle appelle POST /device/power avec l’identifiant stable de l’appareil et l’état demandé. Le broker transforme ce POST en API-REQUEST QHNP sur la session déjà ouverte, attend le retour de la box et le transmet à la Lambda.
 
-Un test HTTPS avec certificat client a d’abord confirmé l’accès au broker. Un test de commande a ensuite reçu HTTP 200 et la réponse SUCCESS de la HomeBox. Enfin, la Lambda a pu être autorisée à lire les trois paramètres mTLS après ajout d’une policy IAM limitée à ces ressources.
+La réponse HTTP 400 invalid_power_request rencontrée dans un des essais PowerShell a montré que le transport TLS était fonctionnel mais que le corps n’était pas interprété comme prévu. Le même essai en formulaire URL-encodé a renvoyé HTTP 200 et le résultat SUCCESS. La Lambda utilise ensuite un corps JSON explicite via Node.js.
 
-## Ce que cette solution protège — et ce qu’elle ne protège pas
+L’ajout de la policy IAM a aussi demandé un ajustement : l’exécution de la Lambda échouait lorsqu’elle tentait de lire le nouveau paramètre server-ca. Une policy limitée aux trois paramètres mTLS a corrigé le refus ssm:GetParameter, sans donner à la fonction un accès général à tous les paramètres.
 
-Le point le mieux protégé est désormais l’API HTTPS appelée par la Lambda : un client doit présenter le certificat mTLS, et la Lambda doit faire confiance à l’autorité qui a signé le certificat serveur. La clé privée du client n’est pas intégrée au code source.
+## Ce que l’analyse établit — et ce qu’elle n’établit pas
 
-Le lien QHNP entre la box et OCI reste cependant un protocole TCP en clair. La liste blanche d’IP limite les machines pouvant établir une connexion, et la vérification de la MAC attendue et du Message-ID évite certaines connexions accidentelles. Ces valeurs circulent dans le protocole et ne remplacent pas une authentification cryptographique. Elles n’empêchent pas, à elles seules, l’écoute ou la modification du trafic par un attaquant déjà placé sur le chemin réseau.
+| Élément | Source de preuve | Conclusion |
+| --- | --- | --- |
+| La box parle QHNP sur TCP/2408 | export Ghidra et trames Wireshark | confirmé |
+| Les noms CONNECT, KEEP-ALIVE, API-REQUEST et API-RESPONSE existent dans le firmware | table de chaînes Ghidra | confirmé |
+| Les keep-alive applicatifs reviennent environ toutes les 25 s | timestamps des captures | observé sur les sessions testées |
+| getalldev et sendcmd sont des opérations de l’API de la box | chaînes du firmware et essais en direct | confirmé |
+| Message-ID réutilisé comme X-Token est accepté | réponse de la HomeBox pendant l’essai | confirmé pour ce firmware/configuration, sans preuve de signature cryptographique |
+| QHNP fournit confidentialité ou intégrité cryptographique | aucune preuve dans ces captures | non établi |
 
-Il faut aussi surveiller l’adresse IPv4 publique de la maison : si elle change, la règle de liste blanche du broker doit être mise à jour. Le nom DNS utilisé pour l’API, les certificats, les paramètres SSM et les règles réseau doivent rester cohérents.
+Une chaîne statique indique qu’un format ou un mot existe, pas automatiquement comment toutes les branches du firmware l’utilisent. De même, la capture décrit les sessions observées, pas toutes les réponses possibles du serveur d’origine. Le projet est donc une implémentation ciblée et testée pour le fonctionnement des prises, pas une spécification complète du cloud DIO.
 
 ## Bilan
 
-Le résultat n’est pas une implémentation complète de tous les services DIO. C’est un remplacement ciblé du chemin nécessaire aux prises : maintenir la connexion cloud de la HomeBox, découvrir les appareils, transmettre les commandes et répondre correctement aux keep-alive.
+Le résultat a été obtenu par triangulation : l’assembleur a révélé les formats et types de message présents dans le binaire ; Wireshark a établi leur ordre, leur cadence et les différences entre acquittements TCP et réponses QHNP ; le simulateur puis le broker ont vérifié les corps de requête par essais contrôlés.
 
-La progression s’est faite par petites preuves : répondre à CONNECT, stabiliser les keep-alive, obtenir l’inventaire, piloter une prise en local, déployer les services sur OCI, valider le mTLS, puis reconnecter la Lambda Alexa. Ce découpage a transformé un protocole opaque en un chemin de commande observable et vérifiable, tout en laissant clairement identifiée sa limite principale : QHNP lui-même n’est pas chiffré.
+La progression a été volontairement incrémentale : répondre à CONNECT, stabiliser KEEP-ALIVE, récupérer l’inventaire, envoyer une commande en local, déployer les services OCI, valider le mTLS, puis reconnecter la Lambda Alexa. La limite principale demeure visible : la liaison QHNP elle-même est en clair. Le mTLS protège l’accès de la Lambda à l’API du broker, mais ne chiffre pas le flux TCP de la HomeBox vers OCI.
