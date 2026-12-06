@@ -1,7 +1,7 @@
 ---
 title: "Alexa et HomeBox DiO — épisode 1/3 : la skill, SQS et le relais NAS"
 description: "Pendant les vacances de Noël 2025, découverte des skills Alexa et création du relais SQS/PHP sur NAS pour piloter la HomeBox DiO."
-pubDatetime: 2026-12-06T00:00:00.000Z
+pubDatetime: 2025-12-31T00:00:00.000Z
 tags:
   - alexa
   - dio

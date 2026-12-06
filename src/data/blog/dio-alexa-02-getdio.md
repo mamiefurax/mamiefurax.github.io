@@ -1,7 +1,7 @@
 ---
 title: "Alexa et HomeBox DiO — épisode 2/3 : le cloud getdio.me"
 description: "La migration de la Lambda vers l’API cloud DiO, l’authentification à renouveler, puis le retour au problème de continuité quand le service distant ne répond plus."
-pubDatetime: 2026-12-06T00:00:00.000Z
+pubDatetime: 2026-02-01T00:00:00.000Z
 tags:
   - alexa
   - dio
