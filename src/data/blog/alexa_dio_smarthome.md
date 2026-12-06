@@ -70,7 +70,7 @@ On trouve aussi les noms de messages QHNP :
 
 | Adresse dans l’export | Chaîne observée |
 | --- | --- |
-| 0x000D0868 | CONNECT |
+| 0x000D077C | QHNP/1.0 %s suivi de CRLF |\n| 0x000D0868 | CONNECT |
 | 0x000D0870 | KEEP-ALIVE |
 | 0x000D087C | API-REQUEST |
 | 0x000D0888 | API-RESPONSE |
@@ -195,7 +195,7 @@ La session QHNP de la HomeBox reste en TCP clair ; elle ne fournit pas de chiffr
 - le rôle IAM de la Lambda est limité aux paramètres mTLS nécessaires ;
 - le port HTTP interne du broker n’est pas exposé publiquement.
 
-Le premier test curl vers l’adresse IP brute échouait pendant la négociation TLS. Avec une URL qui ne contient qu’une IP, le client n’envoie pas de nom DNS SNI. Nous avons choisi un nom de test de type <adresse-oci>.sslip.io, puis réémis le certificat serveur avec ce nom dans le SAN DNS. Le test mTLS a alors renvoyé connected: true.
+Le premier test curl vers l’adresse IP brute échouait pendant la négociation TLS. Avec une URL qui ne contient qu’une IP, le client n’envoie pas de nom DNS SNI. Nous avons choisi un nom de test de type nom-dns-lié-à-l-ip.sslip.io, puis réémis le certificat serveur avec ce nom dans le SAN DNS. Le test mTLS a alors renvoyé connected: true.
 
 Le nom sslip.io est pratique pour un essai sans domaine acheté, mais dépend d’un service DNS tiers. Pour une installation durable, un domaine contrôlé par l’administrateur est préférable.
 
