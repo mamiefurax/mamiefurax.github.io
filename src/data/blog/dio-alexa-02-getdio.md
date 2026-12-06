@@ -10,9 +10,17 @@ tags:
   - smarthome
 ---
 
-> **Épisode 2 sur 3.** Dans le premier volet, Alexa passait par Lambda, SQS et un relais PHP sur NAS. En 2025, j’ai essayé de supprimer ce relais en faisant parler la Lambda directement au cloud DiO. Ici, je raconte ce que cette migration a résolu, ce qu’elle a compliqué et pourquoi la disparition du point de terminaison distant a relancé le projet.
+> **Épisode 2 sur 3.** Dans le premier volet, né pendant les vacances de Noël 2025, Alexa passait par Lambda, SQS et un relais PHP sur NAS. Pendant les vacances d’hiver, fin janvier et début février 2026, une coupure de courant a montré que ce relais ne repartait pas automatiquement. J’ai alors cherché une façon de m’en passer, avant de constater en juillet que les serveurs DiO n’étaient plus accessibles dans mes essais.
 
 [Relire l’épisode 1 : le relais SQS et NAS](https://mamiefurax.github.io/posts/dio-alexa-01-sqs).
+
+## La panne du NAS pendant les vacances d’hiver
+
+Fin janvier ou début février 2026, une coupure de courant a interrompu le service. Au redémarrage, le NAS WD My Cloud revenait en ligne, mais le relais PHP ne repartait pas tout seul. J’ai cherché une façon de lancer et superviser durablement un service personnalisé au démarrage de ce modèle de NAS. Je n’ai pas trouvé de méthode simple et maintenable qui résolve le problème dans ma configuration.
+
+Réparer le lancement automatique aurait pu suffire à court terme, mais cela laissait un service maison à maintenir. J’ai donc repris l’architecture : la HomeBox savait déjà initier une connexion vers le cloud DiO, tandis que le NAS et son relais étaient une dépendance supplémentaire. J’ai commencé à explorer l’API cloud officielle en vibe coding avec Claude, avec le même flux très manuel qu’en décembre : copier-coller, recherches, propositions à vérifier et essais successifs.
+
+
 
 ## Passer du relais maison au proxy DiO
 
@@ -30,11 +38,19 @@ Les erreurs de 401 ont montré que le Bearer récupéré lors d’une session na
 
 Ce travail a été utile, même si l’architecture n’a pas vécu longtemps : il a permis de séparer ce qui relevait de la skill Alexa, ce qui relevait de l’authentification DiO, et ce qui était réellement nécessaire pour piloter les appareils.
 
+## Comprendre l’authentification plutôt que copier un jeton
+
+Un Bearer aperçu dans une session de navigateur expirait ; il ne pouvait pas servir de valeur statique dans la Lambda. Il fallait suivre le flux de connexion : demander la page de login et son jeton CSRF, poster les identifiants, lire les valeurs de session puis renouveler le jeton avec le mécanisme prévu par le site.
+
+La première expression régulière cherchait le champ CSRF avec un ordre d’attributs supposé. Le HTML réel présentait les attributs différemment ; le jeton n’était pas trouvé. La correction a consisté à repérer d’abord la balise input, puis à en extraire la valeur. Une autre hypothèse s’est révélée fausse : webappinit ne renvoyait pas directement le Bearer. L’inspection du HTML de la page d’accueil a fait apparaître box_token, refresh_token et user_id, ainsi qu’un point de terminaison de renouvellement.
+
+J’ai également préparé un prototype OAuth qui utilisait la connexion DiO comme étape d’autorisation Alexa. Il n’a pas été validé de bout en bout ; je ne le présente donc pas comme une solution utilisable. À chaque étape, une erreur pouvait venir de l’authentification Alexa, du code Lambda ou du cloud DiO : il fallait les isoler au lieu de traiter tous les 401 de la même façon.
+
 ## Le cloud comme dépendance de continuité
 
-À un moment ultérieur — le jour exact de mon constat n’est pas conservé dans les notes — le point de terminaison getdio.me n’a plus répondu comme auparavant. La HomeBox et ses appareils étaient toujours installés, mais la route distante utilisée pour les contrôler n’était plus disponible dans mes essais.
 
-Cette expérience m’a fait revoir le problème. L’API cloud avait supprimé un composant local, mais elle avait déplacé la dépendance vers une infrastructure que je ne contrôlais pas. Quand le service n’était plus joignable, la Lambda ne pouvait plus transmettre les commandes et l’architecture s’arrêtait à cet endroit.
+
+En juillet 2026, j’ai constaté que les serveurs DiO ne répondaient plus dans mes essais. La HomeBox et ses appareils étaient toujours installés, mais la route distante utilisée pour les contrôler n’était plus disponible. La Lambda ne pouvait alors plus transmettre les commandes. J’ai mis le sujet de côté pendant quelques mois, avant de m’y replonger fin novembre.
 
 Des avis publiés sur Leroy Merlin témoignent d’expériences similaires, à des dates différentes. Un avis du 30 juin 2019 évoquait déjà des pannes du serveur et l’impossibilité de piloter les appareils depuis Internet ; un avis du 18 juin 2026 affirme que connect.getdio.me n’était plus accessible. Ce sont des témoignages individuels de clients, pas des communications officielles de l’entreprise. Ils ne suffisent ni à dater précisément l’arrêt du service ni à établir sa cause.
 
@@ -64,11 +80,14 @@ C’était le tournant. Plutôt que d’essayer de faire entrer la Lambda dans l
 ### Repères chronologiques
 
 - **21 septembre 2018** — AwoX acquiert Chacon, selon son rapport annuel 2018.
-- **2025** — La Lambda est adaptée pour s’authentifier au proxy getdio.me ; le flux de renouvellement des jetons est exploré.
-- **Jour exact non conservé** — Le service distant ne répond plus dans mes essais.
+- **Vacances de Noël 2025** — Première version de la skill Alexa avec Lambda, SQS et relais PHP sur le NAS.
+- **Fin janvier–début février 2026** — Après une coupure de courant et le non-redémarrage du relais, recherche d’une solution sans le service PHP sur WD My Cloud et exploration du cloud DiO avec Claude.
 - **20 avril 2026** — Jugement de conversion en liquidation de VEOM Group ; le communiqué est publié le 22 avril.
-- **18 juin 2026** — Un avis Leroy Merlin rapporte l’inaccessibilité de connect.getdio.me.
-- **29 novembre–6 décembre 2026** — L’analyse du firmware et du trafic devient le sujet du troisième volet.
+- **Juillet 2026** — Je constate que les serveurs DiO ne sont plus accessibles lors de mes essais.
+- **18 juin 2026** — Un avis Leroy Merlin rapporte déjà l’inaccessibilité de connect.getdio.me à cette date.
+- **Fin novembre–début décembre 2026** — Reprise du projet avec Codex : analyse du firmware et du trafic, puis broker OCI.
+
+Les conversations de 2025/2026 dont je me sers ici ne conservent pas le jour précis des séances de vacances ; les périodes ci-dessus sont celles de mes notes.
 
 [Lire l’épisode 3, le dernier : reverse engineering de QHNP et broker OCI](https://mamiefurax.github.io/posts/alexa-dio-smarthome).
 
