@@ -16,6 +16,12 @@ tags:
 
 Je voulais continuer à piloter mes prises DIO avec Alexa sans ouvrir directement l’API HTTP locale de la HomeBox sur Internet et sans ajouter de connecteur à la maison. La box sait déjà maintenir une connexion sortante vers son service cloud : l’idée a donc été de remplacer ce point de terminaison et de faire transiter les commandes par cette connexion.
 
+Le déclencheur a été très concret : le service distant associé à getdio.me ne rendait plus possible le pilotage distant de ma HomeBox. La box et les prises continuaient à exister chez moi, mais le chemin cloud dont dépendait l’accès depuis Alexa avait cessé de fonctionner comme attendu. C’est cette rupture de service qui m’a conduit à chercher si je pouvais reprendre la main, plutôt qu’à remplacer tout le matériel.
+
+Cette panne est survenue dans un contexte industriel qui explique pourquoi la pérennité du service était devenue incertaine. Le rapport annuel d’AwoX indique que le groupe avait acquis Chacon et commercialisait les gammes sous les marques Chacon et DiO. En avril 2026, VEOM Group a annoncé que le tribunal avait converti son redressement judiciaire en liquidation judiciaire ; le même communiqué indique qu’aucune offre de reprise n’avait été formulée pour sa participation dans la filiale belge Chacon. [Le rapport annuel d’AwoX](https://www.veomgroup-bourse.com/images/ag/2019/AwoX-RFA-31122018.pdf#page=7) et [le communiqué de VEOM Group du 22 avril 2026](https://www.veomgroup-bourse.com/communiques-de-presse/?ID=ACTUS-0-97746) documentent ce contexte d’entreprise.
+
+Il faut toutefois distinguer les faits : la liquidation de VEOM et l’absence d’offre pour sa participation dans Chacon sont documentées par VEOM ; l’indisponibilité que j’ai constatée est mon observation sur le service getdio.me. Je n’ai pas trouvé de communiqué officiel établissant que la liquidation a, à elle seule, déclenché l’arrêt des serveurs, ni précisant leur date d’arrêt. Une fiche communautaire Homey intitulée « Serveurs DiO fermés ? » confirme que d’autres utilisateurs ont rencontré la fin de dépendance à l’ancien cloud, mais ce n’est pas une annonce de l’entreprise. [La fiche Passerelle HomeBox DiO sur Homey](https://homey.app/fr-fr/app/io.github.passerelledio.homebox/) est donc un indice complémentaire, pas une preuve juridique de causalité.
+
 Il a fallu résoudre trois problèmes distincts : comprendre le protocole propriétaire utilisé par la box, reproduire sa session persistante, puis fournir à Alexa une API distante suffisamment protégée. La réponse n’est pas venue d’un seul outil. Ghidra a donné des indices statiques, Wireshark a montré le trafic réel, et un simulateur a permis de vérifier chaque hypothèse sur l’appareil.
 
 ## Architecture obtenue
@@ -221,6 +227,12 @@ L’ajout de la policy IAM a aussi demandé un ajustement : l’exécution de la
 | QHNP fournit confidentialité ou intégrité cryptographique | aucune preuve dans ces captures | non établi |
 
 Une chaîne statique indique qu’un format ou un mot existe, pas automatiquement comment toutes les branches du firmware l’utilisent. De même, la capture décrit les sessions observées, pas toutes les réponses possibles du serveur d’origine. Le projet est donc une implémentation ciblée et testée pour le fonctionnement des prises, pas une spécification complète du cloud DIO.
+
+## Sources sur le contexte
+
+- [Rapport financier annuel AwoX 2018](https://www.veomgroup-bourse.com/images/ag/2019/AwoX-RFA-31122018.pdf#page=7) : acquisition du groupe Chacon et présentation des marques Chacon et DiO.
+- [Communiqué de VEOM Group du 22 avril 2026](https://www.veomgroup-bourse.com/communiques-de-presse/?ID=ACTUS-0-97746) : conversion en liquidation judiciaire et absence d’offre pour la participation dans Chacon.
+- [Fiche communautaire Passerelle HomeBox DiO sur Homey](https://homey.app/fr-fr/app/io.github.passerelledio.homebox/) : décrit l’usage de la HomeBox sans dépendre des anciens serveurs cloud DiO ; source de corroboration, non officielle.
 
 ## Bilan
 
