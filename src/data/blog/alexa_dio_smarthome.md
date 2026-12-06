@@ -1,6 +1,6 @@
 ---
-title: "Redonner une voix à ma box DIO : reverse engineering de QHNP, OCI et Alexa"
-description: "Comment j’ai retrouvé le protocole QHNP dans un firmware MIPS, corrélé Ghidra et Wireshark, puis construit un broker mTLS sur OCI pour piloter une HomeBox DIO avec Alexa."
+title: "Alexa et HomeBox DiO — épisode 3/3 : reverse engineering de QHNP et broker OCI"
+description: "Troisième et dernier volet : retrouver QHNP dans le firmware et les trames TCP, construire un broker Docker sur OCI, sécuriser son API en mTLS et publier le code."
 pubDatetime: 2026-12-06T00:00:00.000Z
 tags:
   - alexa
@@ -11,6 +11,14 @@ tags:
   - oci
   - reverse-engineering
 ---
+
+
+## Le troisième et dernier volet
+
+Cet article clôt une série commencée avec [le relais local SQS et NAS](https://mamiefurax.github.io/posts/dio-alexa-01-sqs), poursuivie par [la migration vers le cloud getdio.me](https://mamiefurax.github.io/posts/dio-alexa-02-getdio), puis par le remplacement de ce service par un broker que je peux héberger et maintenir. Les deux premières étapes se situent en 2025 ; les expériences décrites ici se déroulent du **29 novembre au 6 décembre 2026**.
+
+Le code du broker, de la skill Alexa et des services Docker est maintenant disponible dans le dépôt public **[mamiefurax/dio-homebox-bridge](https://github.com/mamiefurax/dio-homebox-bridge)**. Le but est de donner une base reproductible aux personnes qui se retrouvent sans service cloud pour leur HomeBox, afin qu’elles puissent tenter de garder leur matériel en service au lieu de tout remplacer. Le dépôt contient aussi des guides pour tester localement, configurer OCI et contribuer.
+
 
 ## Pourquoi remplacer le cloud ?
 
@@ -249,6 +257,18 @@ Une chaîne statique indique qu’un format ou un mot existe, pas automatiquemen
 - [Fiche communautaire Passerelle HomeBox DiO sur Homey](https://homey.app/fr-fr/app/io.github.passerelledio.homebox/) : décrit l’usage de la HomeBox sans dépendre des anciens serveurs cloud DiO ; source de corroboration, non officielle.
 - [Avis Leroy Merlin sur un pack de volets roulants DiO](https://www.leroymerlin.fr/produits/pack-volets-roulants-connecte-dio-70573755.html) : avis du 18 juin 2026 signalant l’inaccessibilité de `connect.getdio.me` ; témoignage individuel.
 - [Avis Leroy Merlin sur la HomeBox DiO](https://www.leroymerlin.fr/produits/box-connectee-homebox-dio-75892103.html) : avis de 2019 décrivant des indisponibilités du cloud ; contexte historique, distinct de l’arrêt observé en 2026.
+
+
+## Une solution ouverte, hébergée sur OCI ou ailleurs
+
+Le déploiement testé fonctionne actuellement sur ma VM Oracle Cloud Infrastructure de forme VM.Standard.A1.Flex, avec 1 OCPU et 6 Go de mémoire, dans les ressources que mon compte peut utiliser au titre de l’offre Always Free. La pile évite les services managés payants : Docker Compose lance le broker Node.js, CoreDNS et Caddy. Au moment du test, la Lambda appelle le broker par HTTPS avec un certificat client mTLS et la HomeBox maintient sa connexion QHNP sortante.
+
+Cela décrit **ma configuration qui fonctionne**, pas une promesse de gratuité à vie ni la garantie que chaque compte pourra obtenir la même capacité dans chaque région. Les quotas, la disponibilité, les règles tarifaires et les options réseau d’OCI peuvent évoluer ; avant de reproduire le déploiement, il faut vérifier le coût prévu dans son propre compte et surveiller la facturation. L’absence de service managé payant ne supprime pas automatiquement tous les coûts possibles du fournisseur cloud.
+
+Le dépôt reste portable : les mêmes sources Docker peuvent être adaptées à une VM ARM64 ou x86, à un serveur dédié ou à une machine bare metal toujours allumée. Il faut alors fournir une adresse accessible à la HomeBox, les règles réseau et DNS nécessaires, et un certificat TLS pour l’API utilisée par la Lambda. Dans tous les cas, le principe reste le même : la box ouvre la connexion QHNP ; l’API de commande n’est exposée qu’au travers du frontal HTTPS avec mTLS. Le port HTTP interne ne doit pas être publié sur Internet.
+
+Le dépôt est indépendant de DiO, Chacon, VEOM, Amazon et Oracle. Les firmwares, exports Ghidra, captures, identifiants réels et clés privées n’y sont pas publiés. Les contributions utiles sont notamment des tests sur d’autres versions de HomeBox, la revue du parseur QHNP, la documentation des réponses observées et l’amélioration des instructions de déploiement.
+
 
 ## Bilan
 
